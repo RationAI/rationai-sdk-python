@@ -21,7 +21,7 @@ class SlideCheckConfig:
     check_folding: bool = True
     check_blur: bool = True
     wb_correction: bool = False
-    subsample_masks: bool = True
+    subsample_masks: bool = False
     tissue_mask_dir: PathLike[str] | str | None = None
 
 
