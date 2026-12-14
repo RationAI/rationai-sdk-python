@@ -1,7 +1,7 @@
-"""`embedding_table` v3: one feature row per tile of a slide level.
+"""`embedding_table` v1: one feature row per tile of a slide level.
 
-Media type `application/vnd.rationai.embedding-table+hdf5; version=3`. An
-HDF5 file (`.h5`) whose `schema_version` attribute is 3:
+Media type `application/vnd.rationai.embedding-table+hdf5; version=1`. An
+HDF5 file (`.h5`) whose `schema_version` attribute is 1:
 
 - `coordinates`: int64 (tiles, 2), each tile's top-left corner (x, y) in
   pixels of the slide level the tiles were read at;
@@ -10,7 +10,7 @@ HDF5 file (`.h5`) whose `schema_version` attribute is 3:
   there is one summary. A table with no tile (every tile was background) is
   (0, summaries, 0);
 - file attributes, the header:
-  - `schema_version`: 3;
+  - `schema_version`: 1;
   - `model_id`: the model that computed the features;
   - `summary_names`: the names of its summaries, e.g. `global`,
     `local_mean` (strings);
@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 
-VERSION = 3
+VERSION = 1
 MEDIA_TYPE = f"application/vnd.rationai.embedding-table+hdf5; version={VERSION}"
 
 
@@ -111,7 +111,7 @@ def read(path: Path | str) -> EmbeddingTable:
         The table.
 
     Raises:
-        UnsupportedFormatError: For a file whose `schema_version` is not 3.
+        UnsupportedFormatError: For a file whose `schema_version` is not 1.
     """
     import h5py
 

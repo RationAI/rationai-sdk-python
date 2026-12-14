@@ -19,7 +19,7 @@ from rationai.types import (
 
 
 KEY = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
-SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=2"
+SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=1"
 
 # What POST /v1/pipelines/prostate-heatmap/run answers: its one output and
 # what its model ran.
@@ -89,7 +89,7 @@ PROSTATE_HEATMAP = {
     "outputs": {
         "heatmap": {
             "format": "score_grid",
-            "media_type": "application/vnd.rationai.score-grid+npz; version=2",
+            "media_type": "application/vnd.rationai.score-grid+npz; version=1",
         }
     },
     "parameters": {

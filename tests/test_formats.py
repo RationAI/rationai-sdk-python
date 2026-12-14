@@ -11,8 +11,8 @@ from rationai import UnsupportedFormatError, formats
 from rationai.formats import embedding_table, score_grid
 
 
-SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=2"
-EMBEDDING_TABLE = "application/vnd.rationai.embedding-table+hdf5; version=3"
+SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=1"
+EMBEDDING_TABLE = "application/vnd.rationai.embedding-table+hdf5; version=1"
 
 
 def write_score_grid(path: Path) -> None:
@@ -51,7 +51,7 @@ class ScoreGridTests(unittest.TestCase):
 
 
 HEADER = {
-    "schema_version": 3,
+    "schema_version": 1,
     "model_id": "virchow2",
     "coordinate_space": "slide_level",
     "slide_level": 1,
@@ -124,7 +124,7 @@ class EmbeddingTableTests(unittest.TestCase):
         self.assertEqual(table.features.shape, (2, 2, 3))
 
     def test_another_schema_version_is_refused(self) -> None:
-        path = self.directory / "older.h5"
+        path = self.directory / "newer.h5"
         write_embedding_table(path, [b"global"], np.ones((2, 1, 3)), schema_version=2)
 
         with self.assertRaises(UnsupportedFormatError):
@@ -149,7 +149,7 @@ class ReadByMediaTypeTests(unittest.TestCase):
             formats.read(grid_path, SCORE_GRID.replace("; ", ";")), score_grid.ScoreGrid
         )
         for media_type in (
-            "application/vnd.rationai.score-grid+npz; version=1",
+            "application/vnd.rationai.score-grid+npz; version=2",
             "application/vnd.rationai.embedding-table+hdf5; version=2",
             "image/tiff",
         ):
