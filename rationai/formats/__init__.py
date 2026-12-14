@@ -6,6 +6,9 @@ type, and a `SharedArtifact` carries the media type it was stored with.
 know, so a layout change can't be read as the old one. The modules mirror
 model-service's `components.value_types` (same media types and layouts)
 without depending on it.
+
+A `score_pyramid` output (`.tif`, e.g. episeg-heatmap's) is a standard tiled
+pyramidal TIFF with no reader here: open it with pyvips, OpenSlide or tifffile.
 """
 
 from __future__ import annotations
