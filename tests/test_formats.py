@@ -11,16 +11,15 @@ from rationai import UnsupportedFormatError, formats
 from rationai.formats import embedding_table, score_grid
 
 
-SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=1"
+SCORE_GRID = "application/vnd.rationai.score-grid+npz; version=2"
 EMBEDDING_TABLE = "application/vnd.rationai.embedding-table+hdf5; version=3"
 
 
 def write_score_grid(path: Path) -> None:
-    # The layout model-service's stitch gather writes (version 1).
+    # The layout model-service's stitch gather writes (version 2).
     np.savez_compressed(
         path,
-        values=np.array([[[0.25, 1.0], [0.0, 0.5]]], dtype=np.float32),
-        scored=np.array([[True, True], [False, True]]),
+        values=np.array([[[0.25, 1.0], [np.nan, 0.5]]], dtype=np.float32),
         level=np.int64(2),
         level_size=np.array([1000, 800], dtype=np.int64),
         cell_size=np.float64(256.0),
@@ -35,11 +34,11 @@ class ScoreGridTests(unittest.TestCase):
         self.path = Path(directory.name) / "heatmap.npz"
         write_score_grid(self.path)
 
-    def test_a_version_1_grid_reads_with_its_placement(self) -> None:
+    def test_a_version_2_grid_reads_with_its_placement(self) -> None:
         grid = score_grid.read(self.path)
 
         np.testing.assert_array_equal(
-            grid.values, np.array([[[0.25, 1.0], [0.0, 0.5]]], dtype=np.float32)
+            grid.values, np.array([[[0.25, 1.0], [np.nan, 0.5]]], dtype=np.float32)
         )
         self.assertEqual(grid.values.dtype, np.float32)
         np.testing.assert_array_equal(
@@ -150,7 +149,7 @@ class ReadByMediaTypeTests(unittest.TestCase):
             formats.read(grid_path, SCORE_GRID.replace("; ", ";")), score_grid.ScoreGrid
         )
         for media_type in (
-            "application/vnd.rationai.score-grid+npz; version=2",
+            "application/vnd.rationai.score-grid+npz; version=1",
             "application/vnd.rationai.embedding-table+hdf5; version=2",
             "image/tiff",
         ):

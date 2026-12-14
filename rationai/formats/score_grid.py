@@ -1,12 +1,12 @@
-"""`score_grid` v1: scores, one per cell of a grid laid over a slide level.
+"""`score_grid` v2: scores, one per cell of a grid laid over a slide level.
 
-Media type `application/vnd.rationai.score-grid+npz; version=1`. A NumPy
+Media type `application/vnd.rationai.score-grid+npz; version=2`. A NumPy
 `.npz` archive holding what the model produced, at the resolution it produced
 it:
 
-- `values`: float32 scores in 0..1, shaped (channels, rows, columns);
-- `scored`: bool (rows, columns), whether any tile covered the cell, so a
-  cell the model gave 0 differs from one it never scored;
+- `values`: float32 scores in 0..1, shaped (channels, rows, columns); NaN in
+  the cells no tile covered, so a cell the model gave 0 differs from one it
+  never scored;
 - `level`: int64, the slide level the scores were computed at;
 - `level_size`: int64 (2,), that level's width and height in pixels;
 - `cell_size`: float64, pixels of that level one cell covers along each axis;
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 
-MEDIA_TYPE = "application/vnd.rationai.score-grid+npz; version=1"
+MEDIA_TYPE = "application/vnd.rationai.score-grid+npz; version=2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,8 +40,8 @@ class ScoreGrid:
     """A score grid, as described in the module docstring.
 
     Attributes:
-        values: float32 scores in 0..1, shaped (channels, rows, columns).
-        scored: bool (rows, columns), whether any tile covered the cell.
+        values: float32 scores in 0..1, shaped (channels, rows, columns), NaN
+            where no tile covered the cell.
         level: The slide level the scores were computed at.
         level_size: That level's width and height in pixels.
         cell_size: Pixels of that level one cell covers along each axis.
@@ -49,11 +49,15 @@ class ScoreGrid:
     """
 
     values: NDArray[np.float32]
-    scored: NDArray[np.bool_]
     level: int
     level_size: tuple[int, int]
     cell_size: float
     mpp: tuple[float, float]
+
+    @property
+    def scored(self) -> NDArray[np.bool_]:
+        """Bool (rows, columns): whether any tile covered the cell."""
+        return ~np.all(np.isnan(self.values), axis=0)
 
 
 def read(path: Path | str) -> ScoreGrid:
@@ -70,7 +74,6 @@ def read(path: Path | str) -> ScoreGrid:
         mpp_x, mpp_y = (float(value) for value in stored["mpp"])
         return ScoreGrid(
             values=stored["values"],
-            scored=stored["scored"],
             level=int(stored["level"]),
             level_size=(width, height),
             cell_size=float(stored["cell_size"]),
