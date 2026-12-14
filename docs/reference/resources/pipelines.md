@@ -51,6 +51,10 @@ with Client(base_url="http://localhost:8080") as client:
 grid = formats.read(heatmap.path, heatmap.media_type)
 ```
 
+`wait` returns once the execution has finished, whether it succeeded, failed or
+was cancelled; check `execution.status`, then read `execution.result.outputs`
+or `execution.error`.
+
 Use a new idempotency key for each new request, and the same key only to
 recover that one.
 

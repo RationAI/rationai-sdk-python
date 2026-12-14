@@ -4,13 +4,18 @@ import asyncio
 import time
 from urllib.parse import quote
 
+import httpx
 from httpx import USE_CLIENT_DEFAULT
 from httpx._client import UseClientDefault
 from httpx._types import TimeoutTypes
 
 from rationai._resource import APIResource, AsyncAPIResource
-from rationai.errors import raise_for_api_error
+from rationai.errors import SchedulingUnavailableError, raise_for_api_error
 from rationai.types.executions import Execution
+
+
+# A poll that fails on these is missed, not fatal: the next one tries again.
+_TRANSIENT = (SchedulingUnavailableError, httpx.TransportError)
 
 
 class Executions(APIResource):
@@ -75,18 +80,23 @@ class Executions(APIResource):
             wait_timeout: Seconds to wait in total; None waits forever.
 
         Returns:
-            The finished execution.
+            The finished execution, whether it succeeded, failed or was
+            cancelled; a poll that meets a transient failure is skipped.
 
         Raises:
             UnknownExecutionError: If the execution does not exist.
             TimeoutError: If it does not finish within `wait_timeout`.
         """
         deadline = None if wait_timeout is None else time.monotonic() + wait_timeout
-        while not (execution := self.get(execution_id)).finished:
+        while True:
+            try:
+                if (execution := self.get(execution_id)).finished:
+                    return execution
+            except _TRANSIENT:
+                pass
             if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError(f"execution {execution_id} did not finish in time")
             time.sleep(poll_interval)
-        return execution
 
 
 class AsyncExecutions(AsyncAPIResource):
@@ -151,18 +161,23 @@ class AsyncExecutions(AsyncAPIResource):
             wait_timeout: Seconds to wait in total; None waits forever.
 
         Returns:
-            The finished execution.
+            The finished execution, whether it succeeded, failed or was
+            cancelled; a poll that meets a transient failure is skipped.
 
         Raises:
             UnknownExecutionError: If the execution does not exist.
             TimeoutError: If it does not finish within `wait_timeout`.
         """
         deadline = None if wait_timeout is None else time.monotonic() + wait_timeout
-        while not (execution := await self.get(execution_id)).finished:
+        while True:
+            try:
+                if (execution := await self.get(execution_id)).finished:
+                    return execution
+            except _TRANSIENT:
+                pass
             if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError(f"execution {execution_id} did not finish in time")
             await asyncio.sleep(poll_interval)
-        return execution
 
 
 def _path(execution_id: str) -> str:

@@ -6,8 +6,9 @@ paths are relative to, an optional `output_path` and optional `parameters`.
 and default; the rest keep their defaults. model-service refuses a value the
 pipeline rejects (`InvalidRequestError`, whose message names the parameter),
 and `Execution.parameters` reports every value a scheduled run uses. Without
-`output_path` the output is written to `<output name>.<extension>` at the
-root, so two runs without one overwrite each other.
+`output_path` the output is written to
+`<output name>-<execution id>.<extension>` at the root (a random id for a
+synchronous run); read the path from the result.
 
 An `Execution` names the pipeline it runs (`pipeline_id`), the models it
 calls (`models`) and the digest of the pipeline as model-service resolved it

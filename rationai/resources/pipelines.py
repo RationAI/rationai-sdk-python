@@ -77,6 +77,9 @@ class Pipelines(APIResource):
         Raises:
             UnknownPipelineError: If the pipeline is not deployed.
             InvalidRequestError: If the request does not fit the pipeline.
+            PipelineRunnerBackpressureError: If the runner is busy or a model
+                has no replica ready yet (e.g. scaled to zero); retry later,
+                or schedule the run to have it wait.
         """
         response = self._post(
             _path(pipeline_id, "run"),
@@ -181,6 +184,9 @@ class AsyncPipelines(AsyncAPIResource):
         Raises:
             UnknownPipelineError: If the pipeline is not deployed.
             InvalidRequestError: If the request does not fit the pipeline.
+            PipelineRunnerBackpressureError: If the runner is busy or a model
+                has no replica ready yet (e.g. scaled to zero); retry later,
+                or schedule the run to have it wait.
         """
         response = await self._post(
             _path(pipeline_id, "run"),

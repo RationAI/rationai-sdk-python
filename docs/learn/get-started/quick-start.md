@@ -9,7 +9,7 @@ This SDK provides two clients:
 
 Both clients expose the same high-level resources:
 
-- `client.models` for the read-only model catalog
+- `client.models` for the model catalog and running one tile through a model
 - `client.qc` for quality control endpoints
 - `client.pipelines` for listing pipelines and running them, immediately or scheduled
 - `client.executions` for polling, waiting on and cancelling scheduled work
@@ -111,3 +111,10 @@ client = Client(
 
 See [Pipelines](../../reference/resources/pipelines.md) for a request example.
 
+## Coming from the earlier SDK
+
+| Earlier | Now |
+|---|---|
+| `Client(models_base_url=...)` | `Client(base_url=..., serve_base_url=...)`: model-service, and the Ray Serve origin for `infer` |
+| `client.models.classify_image`, `segment_image`, `embed_image` | `client.models.infer(model_id, array)`: a channels-first `(3, h, w)` uint8 tile in, a float32 array out |
+| `client.slide.heatmap(model, slide_path, ...)` | `client.pipelines.run("prostate-heatmap", PipelineRequest(...))`, or `prostate-heatmap-mask` with a `tissue_mask` input; paths are relative to `root`, `stride_fraction` is a parameter, and the output is a `score_grid` read with `rationai.formats` |

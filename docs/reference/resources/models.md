@@ -26,7 +26,7 @@ with Client(serve_base_url="http://localhost:8000") as client:
 print(score.shape)  # (1, 1, 1)
 ```
 
-A tile read with Pillow is `(height, width, 3)`; convert it to RGB and move
+A tile read with Pillow (not an SDK dependency) is `(height, width, 3)`; convert it to RGB and move
 the channels first:
 
 ```python

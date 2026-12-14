@@ -44,6 +44,7 @@ import rationai
 from rationai import formats
 from rationai.types import PipelineRequest
 
+# `root` is a shared-storage directory the deployment allows; its operators know it.
 request = PipelineRequest(inputs={"slide": "slides/input.svs"}, root="/shared")
 
 with rationai.Client() as client:

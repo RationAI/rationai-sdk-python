@@ -24,9 +24,10 @@ class PipelineRequest:
         inputs: Each input's path by the pipeline's name for it, e.g.
             `{"slide": "slides/a.svs"}`.
         root: The shared-storage directory the paths are relative to.
-        output_path: Where the output file goes. None writes
-            `<output name>.<extension>` at the root, so two runs without
-            it overwrite each other's output.
+        output_path: Where the output file goes, with the output format's
+            suffix. None writes `<output name>-<execution id>.<extension>`
+            at the root (a random id for a synchronous run); the result
+            gives the path.
         parameters: Parameter values that differ from the defaults, by name.
     """
 

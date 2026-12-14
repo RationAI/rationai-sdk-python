@@ -97,8 +97,10 @@ The SDK retries up to 3 times **only for HTTP 500** responses (using `tenacity`)
 
 - The client defaults to a global `timeout=100` seconds.
 - `client.models.infer` and `client.pipelines.run` have no HTTP timeout by
-  default: a model scaled to zero waits for a GPU worker, and a run for its
-  whole slide.
+  default: `infer` on a model scaled to zero waits for a GPU worker, and a run
+  takes as long as its slide. A run whose model has no replica ready fails fast
+  with a retryable `PipelineRunnerBackpressureError`; schedule it instead to
+  have it wait.
 - QC slide checks use a much larger default (`timeout=3600` seconds) because slide processing can take time.
 
 You can override:

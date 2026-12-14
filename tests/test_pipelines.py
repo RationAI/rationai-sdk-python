@@ -329,5 +329,31 @@ class PipelineScheduleTests(unittest.TestCase):
         self.assertEqual(len(set(attempts)), 1)
 
 
+class ExecutionWaitTests(unittest.TestCase):
+    def test_wait_skips_a_poll_that_meets_a_transient_failure(self) -> None:
+        answers = iter(
+            [
+                api_error("scheduling_unavailable", 503),
+                httpx.ConnectError("connection refused"),
+                httpx.Response(
+                    200, json=execution_body(status="succeeded", result=RESULT)
+                ),
+            ]
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with rationai.Client(
+            base_url="http://model-service", transport=httpx.MockTransport(handler)
+        ) as client:
+            execution = client.executions.wait("execution-1", poll_interval=0)
+
+        self.assertEqual(execution.status, ExecutionStatus.SUCCEEDED)
+
+
 if __name__ == "__main__":
     unittest.main()
