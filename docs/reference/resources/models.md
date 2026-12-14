@@ -26,6 +26,16 @@ with Client(serve_base_url="http://localhost:8000") as client:
 print(score.shape)  # (1, 1, 1)
 ```
 
+A tile read with Pillow is `(height, width, 3)`; convert it to RGB and move
+the channels first:
+
+```python
+import numpy as np
+from PIL import Image
+
+tile = np.moveaxis(np.asarray(Image.open(path).convert("RGB")), -1, 0)  # (3, h, w) uint8
+```
+
 ## `rationai.resources.models.Models`
 
 ::: rationai.resources.models.Models

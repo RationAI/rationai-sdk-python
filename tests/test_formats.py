@@ -16,7 +16,7 @@ EMBEDDING_TABLE = "application/vnd.rationai.embedding-table+hdf5; version=1"
 
 
 def write_score_grid(path: Path) -> None:
-    # The layout model-service's stitch gather writes (version 2).
+    # The layout model-service's stitch gather writes (version 1).
     np.savez_compressed(
         path,
         values=np.array([[[0.25, 1.0], [np.nan, 0.5]]], dtype=np.float32),
@@ -34,7 +34,7 @@ class ScoreGridTests(unittest.TestCase):
         self.path = Path(directory.name) / "heatmap.npz"
         write_score_grid(self.path)
 
-    def test_a_version_2_grid_reads_with_its_placement(self) -> None:
+    def test_a_version_1_grid_reads_with_its_placement(self) -> None:
         grid = score_grid.read(self.path)
 
         np.testing.assert_array_equal(
@@ -86,7 +86,7 @@ class EmbeddingTableTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
 
-    def test_a_version_3_table_reads_with_its_header(self) -> None:
+    def test_a_version_1_table_reads_with_its_header(self) -> None:
         path = self.directory / "embeddings.h5"
         features = np.arange(6).reshape(2, 1, 3) / 10
         write_embedding_table(path, [b"global"], features)

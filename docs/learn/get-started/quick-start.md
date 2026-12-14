@@ -54,6 +54,31 @@ async def main():
 asyncio.run(main())
 ```
 
+## Concurrency with the async client
+
+Concurrent requests to one model are batched on the server, so many tiles
+sent in parallel run much faster than the same tiles sent one by one. Cap the
+number of requests in flight with a semaphore:
+
+```python
+import asyncio
+import numpy as np
+import rationai
+
+async def infer_many(
+    model_id: str, tiles: list[np.ndarray], *, max_concurrent: int = 16
+) -> list[np.ndarray]:
+    sem = asyncio.Semaphore(max_concurrent)
+    async with rationai.AsyncClient() as client:
+        async def one(tile: np.ndarray) -> np.ndarray:
+            async with sem:
+                return await client.models.infer(model_id, tile)
+        return await asyncio.gather(*(one(t) for t in tiles))
+```
+
+For whole slides, run pipelines instead; several can be scheduled at once
+with `client.pipelines.schedule` and awaited with `asyncio.gather`.
+
 To run a model over a slide, run a pipeline that calls it; see
 [Pipelines](../../reference/resources/pipelines.md). For one tile, use
 `client.models.infer(model_id, array)`; see

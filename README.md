@@ -68,6 +68,7 @@ timeout, since a cold start can take minutes:
 
 ```python
 import numpy as np
+import rationai
 
 with rationai.Client() as client:
     tile = np.zeros((224, 224, 3), dtype=np.uint8)  # virchow2 takes 224 px tiles
