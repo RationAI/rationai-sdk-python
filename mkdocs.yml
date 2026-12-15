@@ -13,9 +13,12 @@ nav:
       - Resources:
           - Models: reference/resources/models.md
           - Quality control: reference/resources/qc.md
-          - Slide: reference/resources/slide.md
+          - Pipelines: reference/resources/pipelines.md
+          - Executions: reference/resources/executions.md
       - Types:
           - QC types: reference/types/qc.md
+          - Pipeline types: reference/types/pipelines.md
+      - Data formats: reference/formats.md
 
 theme:
   name: material

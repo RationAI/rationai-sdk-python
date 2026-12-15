@@ -1,13 +1,16 @@
+from rationai.resources.executions import AsyncExecutions, Executions
 from rationai.resources.models import AsyncModels, Models
+from rationai.resources.pipelines import AsyncPipelines, Pipelines
 from rationai.resources.qc import AsyncQualityControl, QualityControl
-from rationai.resources.slide import AsyncSlide, Slide
 
 
 __all__ = [
+    "AsyncExecutions",
     "AsyncModels",
+    "AsyncPipelines",
     "AsyncQualityControl",
-    "AsyncSlide",
+    "Executions",
     "Models",
+    "Pipelines",
     "QualityControl",
-    "Slide",
 ]

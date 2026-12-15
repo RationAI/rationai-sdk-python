@@ -9,14 +9,15 @@ This SDK provides two clients:
 
 Both clients expose the same high-level resources:
 
-- `client.models` for image classification/segmentation
+- `client.models` for the model catalog and running one tile through a model
 - `client.qc` for quality control endpoints
-- `client.slide` for slide-level operations (e.g. heatmaps)
+- `client.pipelines` for listing pipelines and running them, immediately or scheduled
+- `client.executions` for polling, waiting on and cancelling scheduled work
 
 ### What’s the actual difference?
 
-- **Sync** calls (e.g. `client.models.classify_image(...)`) block the current thread until the request completes.
-- **Async** calls (e.g. `await client.models.classify_image(...)`) yield control back to the event loop while the network request is in flight, so other tasks can run.
+- **Sync** calls (e.g. `client.models.list()`) block the current thread until the request completes.
+- **Async** calls (e.g. `await client.models.list()`) yield control back to the event loop while the network request is in flight, so other tasks can run.
 
 ### Lifecycle (important)
 
@@ -25,89 +26,73 @@ Both clients expose the same high-level resources:
   - async: `async with rationai.AsyncClient(...) as client: ...`
 - If you don’t use `with`, call `client.close()` (sync) / `await client.aclose()` (async).
 
-For details on what is sent over the wire (compression, payloads), see: [How it works](../how-it-works.md).
+For details on what is sent over the wire, see: [How it works](../how-it-works.md).
 
 For the full API reference, see the [reference documentation](../../reference/client.md).
 
 ## Synchronous client
 
 ```python
-from PIL import Image
 import rationai
 
-image = Image.open("path/to/image.jpg").convert("RGB")
-
 with rationai.Client() as client:
-    result = client.models.classify_image("model-name", image)
-    print(result)
+    for pipeline in client.pipelines.list():
+        print(pipeline.id, pipeline.models, list(pipeline.outputs))
 ```
 
 ## Asynchronous client
 
 ```python
 import asyncio
-from PIL import Image
 import rationai
-
-image = Image.open("path/to/image.jpg").convert("RGB")
 
 async def main():
     async with rationai.AsyncClient() as client:
-        result = await client.models.classify_image("model-name", image)
-        print(result)
+        model = await client.models.get("virchow2")
+        print(model.declaration["input"], model.pipelines)
 
 asyncio.run(main())
 ```
 
-### Concurrency with the async client
+## Concurrency with the async client
 
-Use `asyncio` concurrency when you need to process many images. A semaphore is the simplest way to cap concurrency so you don’t overload the server.
+Concurrent requests to one model are batched on the server, so many tiles
+sent in parallel run much faster than the same tiles sent one by one. Cap the
+number of requests in flight with a semaphore:
 
 ```python
 import asyncio
-from PIL import Image
+import numpy as np
 import rationai
 
-async def classify_many(paths: list[str], model: str, *, max_concurrent: int = 8) -> list[float | dict[str, float]]:
+async def infer_many(
+    model_id: str, tiles: list[np.ndarray], *, max_concurrent: int = 16
+) -> list[np.ndarray]:
     sem = asyncio.Semaphore(max_concurrent)
-
-    async def one(client: rationai.AsyncClient, path: str) -> float | dict[str, float]:
-        async with sem:
-            image = Image.open(path).convert("RGB")
-            return await client.models.classify_image(model, image)
-
     async with rationai.AsyncClient() as client:
-        return await asyncio.gather(*(one(client, p) for p in paths))
+        async def one(tile: np.ndarray) -> np.ndarray:
+            async with sem:
+                return await client.models.infer(model_id, tile)
+        return await asyncio.gather(*(one(t) for t in tiles))
 ```
+
+For whole slides, run pipelines instead; several can be scheduled at once
+with `client.pipelines.schedule` and awaited with `asyncio.gather`.
+
+To run a model over a slide, run a pipeline that calls it; see
+[Pipelines](../../reference/resources/pipelines.md). For one tile, use
+`client.models.infer(model_id, array)`; see
+[Models](../../reference/resources/models.md).
 
 ## Common pitfalls
-
-- **PIL image mode**: ensure RGB.
-
-```python
-image = Image.open(path).convert("RGB")
-```
-
-- **NumPy dtype/shape**: the services expect `uint8` RGB images.
-
-```python
-import numpy as np
-
-assert arr.dtype == np.uint8
-assert arr.ndim == 3 and arr.shape[2] == 3
-```
 
 - **Forgetting to close clients**: prefer `with ...` / `async with ...`.
 
 - **Too much async concurrency**: cap with a semaphore (start small like 4–16) to avoid server overload/timeouts.
 
-- **Timeouts**: segmentation/QC can take longer. Increase per-request timeout if needed.
+- **Timeouts**: QC can take longer. Increase per-request timeout if needed.
 
-```python
-result = client.models.segment_image("model", image, timeout=300)
-```
-
-- **QC paths are server-side**: `wsi_path` / `output_path` must exist where the QC service runs.
+- **QC and pipeline paths are server-side**: `wsi_path` / `output_path` and pipeline input paths must exist where the service runs.
 
 ## Configuration
 
@@ -117,8 +102,19 @@ You can override service URLs and timeouts:
 from rationai import Client
 
 client = Client(
-    models_base_url="http://localhost:8000",
+    base_url="http://localhost:8080",
+    serve_base_url="http://localhost:8000",
     qc_base_url="http://localhost:8001",
     timeout=300,
 )
 ```
+
+See [Pipelines](../../reference/resources/pipelines.md) for a request example.
+
+## Coming from the earlier SDK
+
+| Earlier | Now |
+|---|---|
+| `Client(models_base_url=...)` | `Client(base_url=..., serve_base_url=...)`: model-service, and the Ray Serve origin for `infer` |
+| `client.models.classify_image`, `segment_image`, `embed_image` | `client.models.infer(model_id, array)`: a channels-first `(3, h, w)` uint8 tile in, a float32 array out |
+| `client.slide.heatmap(model, slide_path, ...)` | `client.pipelines.run("prostate-heatmap", PipelineRequest(...))`, or `prostate-heatmap-mask` with a `tissue_mask` input; paths are relative to `root`, `stride_fraction` is a parameter, and the output is a `score_grid` read with `rationai.formats` |

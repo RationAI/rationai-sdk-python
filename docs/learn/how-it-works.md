@@ -1,71 +1,71 @@
 # How it works
 
-This SDK is a thin client around RationAI services. It does not run ML models locally — it **sends requests** to remote services and returns their responses.
+This SDK is a thin client around RationAI services. It does not run ML models locally; it **sends requests** to remote services and returns their responses.
 
 At a high level:
 
-- You pass an image (PIL or NumPy) or file paths for QC.
+- You pick a pipeline and point it at slides on shared storage, or pass file paths for QC.
 - The SDK builds an HTTP request using `httpx`.
-- For model inference, the SDK sends LZ4-compressed raw image bytes.
-- It decodes the response into JSON (classification) or a NumPy array (segmentation).
+- It parses the JSON response into typed dataclasses (`PipelineResult`, `Execution`, `ModelInfo`).
+- `rationai.formats` reads the files a pipeline wrote.
 
 ## Clients and base URLs
 
 - `rationai.Client` wraps `httpx.Client` (synchronous, blocking I/O)
 - `rationai.AsyncClient` wraps `httpx.AsyncClient` (asynchronous, `await`-based)
 
-Each client holds two service base URLs:
+Each client holds three service base URLs:
 
-- `models_base_url`: classification + segmentation endpoints
+- `base_url`: the model catalog, pipelines and executions through one
+  model-service origin
+- `serve_base_url`: the same release's Ray Serve origin, where each model
+  answers raw inference on `/<model-id>/`
 - `qc_base_url`: quality-control endpoints
 
-The `client.models` and `client.qc` properties return small resource objects that build requests relative to those base URLs.
+The `client.models`, `client.pipelines`, `client.executions`, and `client.qc`
+properties return resource objects that build requests relative to those base
+URLs.
 
 Internally, requests are constructed by joining relative paths onto the configured base URLs (using `httpx.URL(...).join(...)`).
 
-## Image classification and segmentation
+## Models and raw tiles
 
-### What the SDK sends
+`client.models.list()` and `client.models.get(model_id)` read model-service's
+models: each model's declaration (with the type, shape and mpp it takes under
+`input`), its digest and the pipelines that call it.
 
-For `client.models.classify_image(model, image)` and `client.models.segment_image(model, image)`:
+`client.models.infer(model_id, array)` runs one input through a model. It
+skips model-service and posts to the model's Ray Serve route,
+`POST {serve_base_url}/<model-id>/`. The body is one LZ4 frame of the array's
+bytes, C order, with its shape in the `x-input-shape` header, e.g.
+`3,512,512`. The reply is one LZ4 frame of the float32 output with its shape
+in `x-output-shape`, e.g. `1,1,1`, which `infer` returns as a numpy array;
+an embedding is always `(summaries, dim)`.
 
-1. The input `image` is serialized with `image.tobytes()`.
-2. The raw bytes are compressed using **LZ4 frame** (`lz4.frame.compress`).
-3. The compressed bytes are sent as the raw HTTP request body (binary) using `POST`.
+The SDK sends the array as it is: it must have the shape and dtype the model
+declares under `input`. An image is channels first, a `(3, height, width)`
+tile, and uint8 unless `input.dtype` says otherwise. `infer` does not turn an
+`(height, width, 3)` tile around for you, since a guess about the layout could
+send the wrong bytes for an input that happens to end in 3; use
+`np.moveaxis(tile, -1, 0)`. The server checks only the shape header and the
+byte count, not the dtype: an array of another dtype with the same byte count
+is read as the declared dtype, so pass that one.
 
-The request path is literally the `model` string you pass in, joined to `models_base_url`.
+A missing or malformed `x-input-shape` is a 400 and a shape or body the
+model does not take a 422; both raise `InvalidRequestError`. A 404 (no such
+model on Ray Serve), 500 or 503 (a replica that is down, or an output that
+breaks the model's declaration) raises `httpx.HTTPStatusError`. `infer`
+waits without an HTTP timeout by default, like `pipelines.run`: the first
+request to a model scaled to zero waits for a worker, which can take minutes.
 
-Important: the SDK sends only the raw pixel bytes. It does **not** send image metadata such as width/height/shape, color space, file name, or format.
+## Pipelines and their outputs
 
-For `client.models.embed_image(model, image, ...)`:
-
-1. The input image is serialized with `image.tobytes()`.
-2. Bytes are compressed with **LZ4 frame**.
-3. The request includes `x-output-dtype` to let the service return the desired numeric type.
-4. Additional keyword headers are supported and sent as `x-*` headers (e.g. `pool_tokens="false"` becomes `x-pool-tokens: false`; do not include the `x_` prefix in the argument name).
-
-### What the SDK expects back
-
-- **Classification**: JSON (`response.json()`), typically a float (binary) or a mapping of class → probability.
-- **Segmentation**: a binary payload (response body) that is LZ4-compressed float16 data.
-  The SDK decompresses it, interprets it as `np.float16`, and reshapes it to `(num_classes, height, width)`.
-- **Embedding**: an LZ4-compressed binary payload plus an `x-output-shape` header,
-  used to reshape the output array.
-
-The SDK determines `height` and `width` from the input image:
-
-- PIL: `image.size` → `(width, height)`
-- NumPy: `image.shape[:2]` → `(height, width)`
-
-So the server response is expected to contain exactly $N \cdot H \cdot W$ float16 values (after decompression), where $N$ is the number of output classes.
-
-### Input image requirements
-
-- The server expects an **uint8 RGB** image.
-- For NumPy arrays: shape should be `(H, W, 3)` and dtype `uint8`.
-- For PIL: ensure it’s RGB (e.g. `image = image.convert("RGB")`).
-
-Because the SDK sends raw bytes without metadata, the server must already “know” how to interpret the byte stream (expected dtype/channel order). If you send the wrong dtype or channel count/order, you’ll typically get incorrect outputs or server-side errors.
+`client.pipelines.list()` lists the deployed pipelines with their inputs,
+output, parameters and models. `client.pipelines.run(...)` waits for the
+outputs and `client.pipelines.schedule(...)` admits a durable execution. A
+file output is a `SharedArtifact` whose media type names its data format and
+version; `rationai.formats.read(path, media_type)` opens it and refuses a
+version it doesn't know.
 
 ## Quality control (QC)
 
@@ -96,6 +96,11 @@ The SDK retries up to 3 times **only for HTTP 500** responses (using `tenacity`)
 ## Timeouts
 
 - The client defaults to a global `timeout=100` seconds.
+- `client.models.infer` and `client.pipelines.run` have no HTTP timeout by
+  default: `infer` on a model scaled to zero waits for a GPU worker, and a run
+  takes as long as its slide. A run whose model has no replica ready fails fast
+  with a retryable `PipelineRunnerBackpressureError`; schedule it instead to
+  have it wait.
 - QC slide checks use a much larger default (`timeout=3600` seconds) because slide processing can take time.
 
 You can override:
@@ -105,5 +110,16 @@ You can override:
 
 ## Errors and status codes
 
-- The SDK calls `response.raise_for_status()` for all endpoints, so non-2xx responses raise `httpx.HTTPStatusError`.
+- QC endpoints raise `httpx.HTTPStatusError` for
+  non-2xx responses.
+- Model catalog, pipeline and execution endpoints raise a `RationAIAPIError`
+  subclass for a structured API error (`UnknownPipelineError` for a pipeline
+  that isn't deployed). A failed synchronous run raises `RationAIAPIError`
+  with the run's own code, such as `model_contract_mismatch`. An unrecognized
+  error body falls back to `httpx.HTTPStatusError`.
+- `client.models.infer` reads the same error body, so a refused input
+  raises `InvalidRequestError`; Ray Serve's own 404, 500 and 503 raise
+  `httpx.HTTPStatusError`. Transport failures raise `httpx.TransportError`.
+- A scheduled run's failure appears in `Execution.error` when polling; it
+  does not make `client.executions.get(...)` raise.
 - QC `check_slide` / async `check_slide` are retried only for HTTP 500 (up to 3 attempts with exponential backoff).
