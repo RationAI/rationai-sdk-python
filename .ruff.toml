@@ -3,13 +3,15 @@ line-length = 88
 target-version = "py312"
 
 [format]
+exclude = ["*.md"]
 docstring-code-format = true # Enable reformatting of code snippets in docstrings.
 
 [lint]
 unfixable = [
     "ERA", # do not autoremove commented out code
 ]
-extend-select = [
+select = [
+    "E4", "E7", "E9", "F", # ruff defaults before 0.16
     "B",   # flake8-bugbear
     "C4",  # flake8-comprehensions
     "ERA", # flake8-eradicate/eradicate
