@@ -23,6 +23,7 @@ class QualityControl(APIResource):
         retry=retry_if_exception(_is_500_error),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=10),
+        reraise=True,
     )
     def check_slide(
         self,
@@ -93,6 +94,7 @@ class AsyncQualityControl(AsyncAPIResource):
         retry=retry_if_exception(_is_500_error),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=10),
+        reraise=True,
     )
     async def check_slide(
         self,
