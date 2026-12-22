@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Iterable
 from dataclasses import asdict
 from os import PathLike
 
-from httpx import USE_CLIENT_DEFAULT, HTTPStatusError
+from httpx import USE_CLIENT_DEFAULT, HTTPStatusError, Response
 from httpx._client import UseClientDefault
 from httpx._types import TimeoutTypes
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -18,11 +18,21 @@ def _is_500_error(exception: BaseException) -> bool:
     )
 
 
+def _raise_for_status(response: Response) -> None:
+    """Raise an error for a failed request, with the response of the service."""
+    try:
+        response.raise_for_status()
+    except HTTPStatusError as e:
+        e.add_note(f"Response: {response.text}")
+        raise
+
+
 class QualityControl(APIResource):
     @retry(
         retry=retry_if_exception(_is_500_error),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=10),
+        reraise=True,
     )
     def check_slide(
         self,
@@ -53,7 +63,7 @@ class QualityControl(APIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.text
 
     def generate_report(
@@ -85,7 +95,7 @@ class QualityControl(APIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
 
 
 class AsyncQualityControl(AsyncAPIResource):
@@ -93,6 +103,7 @@ class AsyncQualityControl(AsyncAPIResource):
         retry=retry_if_exception(_is_500_error),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=10),
+        reraise=True,
     )
     async def check_slide(
         self,
@@ -123,7 +134,7 @@ class AsyncQualityControl(AsyncAPIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.text
 
     async def check_slides(
@@ -151,6 +162,12 @@ class AsyncQualityControl(AsyncAPIResource):
             try:
                 url = await self.check_slide(path, output_path, config, timeout)
                 return SlideCheckResult(path, xopat_url=url, success=True)
+
+            except HTTPStatusError as e:
+                code, reason = e.response.status_code, e.response.reason_phrase
+                error_msg = f"HTTP Error {code} ({reason}): {e.response.text}"
+                return SlideCheckResult(path, error=error_msg, success=False)
+
             except Exception as e:
                 return SlideCheckResult(path, error=str(e), success=False)
 
@@ -195,4 +212,4 @@ class AsyncQualityControl(AsyncAPIResource):
         }
 
         response = await self._put("report", json=data, timeout=timeout)
-        response.raise_for_status()
+        _raise_for_status(response)
