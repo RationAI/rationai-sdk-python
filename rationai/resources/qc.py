@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Iterable
 from dataclasses import asdict
 from os import PathLike
 
-from httpx import USE_CLIENT_DEFAULT, HTTPStatusError
+from httpx import USE_CLIENT_DEFAULT, HTTPStatusError, Response
 from httpx._client import UseClientDefault
 from httpx._types import TimeoutTypes
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -16,6 +16,15 @@ def _is_500_error(exception: BaseException) -> bool:
     return (
         isinstance(exception, HTTPStatusError) and exception.response.status_code == 500
     )
+
+
+def _raise_for_status(response: Response) -> None:
+    """Raise an error for a failed request, with the response of the service."""
+    try:
+        response.raise_for_status()
+    except HTTPStatusError as e:
+        e.add_note(f"Response: {response.text}")
+        raise
 
 
 class QualityControl(APIResource):
@@ -54,7 +63,7 @@ class QualityControl(APIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.text
 
     def generate_report(
@@ -86,7 +95,7 @@ class QualityControl(APIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
 
 
 class AsyncQualityControl(AsyncAPIResource):
@@ -125,7 +134,7 @@ class AsyncQualityControl(AsyncAPIResource):
             },
             timeout=timeout,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
         return response.text
 
     async def check_slides(
@@ -203,4 +212,4 @@ class AsyncQualityControl(AsyncAPIResource):
         }
 
         response = await self._put("report", json=data, timeout=timeout)
-        response.raise_for_status()
+        _raise_for_status(response)
