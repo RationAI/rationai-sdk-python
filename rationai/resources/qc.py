@@ -151,6 +151,12 @@ class AsyncQualityControl(AsyncAPIResource):
             try:
                 url = await self.check_slide(path, output_path, config, timeout)
                 return SlideCheckResult(path, xopat_url=url, success=True)
+
+            except HTTPStatusError as e:
+                code, reason = e.response.status_code, e.response.reason_phrase
+                error_msg = f"HTTP Error {code} ({reason}): {e.response.text}"
+                return SlideCheckResult(path, error=error_msg, success=False)
+
             except Exception as e:
                 return SlideCheckResult(path, error=str(e), success=False)
 
